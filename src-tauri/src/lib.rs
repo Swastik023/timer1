@@ -22,7 +22,7 @@ use commands::{
     check_update,
     install_update,
     audio_clear_custom, audio_get_custom_info, audio_set_custom,
-    get_log_dir, open_log_dir,
+    get_log_dir, get_lan_ip, open_log_dir,
     notification_show,
     settings_get, settings_reset_defaults, settings_set,
     shortcuts_reload,
@@ -177,10 +177,11 @@ pub fn run() {
             app.manage(Arc::clone(&ws_state));
 
             if initial_settings.websocket_enabled {
+                let host = initial_settings.websocket_host.clone();
                 let port = initial_settings.websocket_port;
                 let app_clone = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    websocket::start(port, app_clone, &ws_state).await;
+                    websocket::start(host, port, app_clone, &ws_state).await;
                 });
             }
 
@@ -397,6 +398,7 @@ pub fn run() {
             // Diagnostics
             open_log_dir,
             get_log_dir,
+            get_lan_ip,
             accessibility_trusted,
             tray_supported,
             app_version,

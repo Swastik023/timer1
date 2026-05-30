@@ -40,6 +40,7 @@ export interface Settings {
   shortcut_skip: string;
   shortcut_restart: string;
   websocket_enabled: boolean;
+  websocket_host: string;
   websocket_port: number;
   theme_mode: string; // 'auto' | 'light' | 'dark'
   theme_light: string;

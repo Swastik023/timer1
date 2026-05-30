@@ -27,6 +27,7 @@ const defaults: Settings = {
   shortcut_skip: 'Control+F3',
   shortcut_restart: 'Control+F4',
   websocket_enabled: false,
+  websocket_host: '127.0.0.1',
   websocket_port: 1314,
   theme_mode: 'auto',
   theme_light: 'Pomotroid',

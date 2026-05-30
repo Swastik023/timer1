@@ -199,9 +199,10 @@ pub fn settings_set(
         shortcuts::register_all(&app, &new_settings);
     }
 
-    // Start or stop the WebSocket server when the enabled flag or port changes.
-    if matches!(key.as_str(), "websocket_enabled" | "websocket_port") {
+    // Start or stop the WebSocket server when the enabled flag, host, or port changes.
+    if matches!(key.as_str(), "websocket_enabled" | "websocket_host" | "websocket_port") {
         let ws = Arc::clone(&*ws_state);
+        let host = new_settings.websocket_host.clone();
         let port = new_settings.websocket_port;
         let enabled = new_settings.websocket_enabled;
         let app_clone = app.clone();
@@ -209,7 +210,7 @@ pub fn settings_set(
             // Always stop the old server first.
             websocket::stop(&ws).await;
             if enabled {
-                websocket::start(port, app_clone, &ws).await;
+                websocket::start(host, port, app_clone, &ws).await;
             }
         });
     }
@@ -628,6 +629,28 @@ pub fn get_log_dir(app: AppHandle) -> Result<String, String> {
             log::warn!("[log] failed to resolve log dir: {e}");
             e.to_string()
         })
+}
+
+/// Get the primary LAN IP address of this machine.
+/// Returns the first non-loopback IPv4 address found, or None if unavailable.
+#[tauri::command]
+pub fn get_lan_ip() -> Option<String> {
+    use std::net::UdpSocket;
+    
+    // Try to connect to a public DNS server (doesn't actually send data)
+    // This helps us determine which network interface would be used for external connections
+    if let Ok(socket) = UdpSocket::bind("0.0.0.0:0") {
+        if socket.connect("8.8.8.8:80").is_ok() {
+            if let Ok(addr) = socket.local_addr() {
+                let ip = addr.ip();
+                if !ip.is_loopback() {
+                    return Some(ip.to_string());
+                }
+            }
+        }
+    }
+    
+    None
 }
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,7 @@ pub struct Settings {
     pub shortcut_skip: String,
     pub shortcut_restart: String,
     pub websocket_enabled: bool,
+    pub websocket_host: String,
     pub websocket_port: u16,
     pub language: String,
     pub verbose_logging: bool,
@@ -108,6 +109,7 @@ impl Default for Settings {
             #[cfg(not(target_os = "macos"))]
             shortcut_restart: "Control+F4".to_string(),
             websocket_enabled: false,
+            websocket_host: "127.0.0.1".to_string(),
             websocket_port: 1314,
             language: "auto".to_string(),
             verbose_logging: false,
@@ -233,6 +235,10 @@ pub fn load(conn: &Connection) -> Result<Settings> {
             .cloned()
             .unwrap_or(d.shortcut_restart),
         websocket_enabled: parse_bool(&map, "websocket_enabled", d.websocket_enabled),
+        websocket_host: map
+            .get("websocket_host")
+            .cloned()
+            .unwrap_or(d.websocket_host),
         websocket_port: parse_u32(&map, "websocket_port", d.websocket_port as u32) as u16,
         language: map.get("language").cloned().unwrap_or(d.language),
         verbose_logging: parse_bool(&map, "verbose_logging", d.verbose_logging),
@@ -336,6 +342,7 @@ mod tests {
         }
         assert!(!s.always_on_top);
         assert!(!s.websocket_enabled);
+        assert_eq!(s.websocket_host, "127.0.0.1");
         assert_eq!(s.websocket_port, 1314);
         assert_eq!(s.theme_mode, "auto");
         assert_eq!(s.theme_light, "Pomotroid Light");

@@ -25,6 +25,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("time_long_break_secs", "900"),
     ("volume", "100"),
     ("websocket_enabled", "false"),
+    ("websocket_host", "127.0.0.1"),
     ("websocket_port", "1314"),
     ("language", "auto"),
     ("verbose_logging", "false"),

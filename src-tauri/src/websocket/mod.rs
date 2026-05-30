@@ -1,6 +1,6 @@
 /// Optional opt-in WebSocket server via tokio + axum.
 ///
-/// Binds to `127.0.0.1:{port}` (localhost only — never all interfaces).
+/// Binds to `{host}:{port}` where host is configurable (default: 127.0.0.1).
 ///
 /// Protocol:
 ///   Client → Server: `{ "type": "getState" }`
@@ -13,7 +13,7 @@
 ///                    `{ "type": "error",        "message": "..." }`                     (startup failure)
 ///
 /// Lifecycle:
-///   - `start(port, app)` spawns a Tokio task; sets running handle in `WsState`.
+///   - `start(host, port, app)` spawns a Tokio task; sets running handle in `WsState`.
 ///   - `stop()` aborts the task.
 ///   - On port conflict: emits `websocket:error` Tauri event instead of panicking.
 use std::net::SocketAddr;
@@ -95,19 +95,30 @@ impl WsState {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-/// Start the WebSocket server on `127.0.0.1:{port}`.
+/// Start the WebSocket server on `{host}:{port}`.
 ///
 /// Emits `websocket:error` if the port is already in use.
-/// No-ops if already running (call `stop` first to change port).
-pub async fn start(port: u16, app: AppHandle, state: &Arc<WsState>) {
-    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+/// No-ops if already running (call `stop` first to change port/host).
+pub async fn start(host: String, port: u16, app: AppHandle, state: &Arc<WsState>) {
+    let addr: SocketAddr = match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => (ip, port).into(),
+        Err(e) => {
+            log::error!("[ws] invalid host address '{host}': {e}");
+            let _ = app.emit(
+                "websocket:error",
+                serde_json::json!({ "message": format!("Invalid host address: {}", e), "host": host, "port": port }),
+            );
+            return;
+        }
+    };
+    
     let listener = match TcpListener::bind(addr).await {
         Ok(l) => l,
         Err(e) => {
             log::error!("[ws] failed to bind {addr}: {e}");
             let _ = app.emit(
                 "websocket:error",
-                serde_json::json!({ "message": e.to_string(), "port": port }),
+                serde_json::json!({ "message": e.to_string(), "host": host, "port": port }),
             );
             return;
         }
@@ -136,7 +147,7 @@ pub async fn start(port: u16, app: AppHandle, state: &Arc<WsState>) {
     });
 
     *state.task.lock().await = Some(handle);
-    log::info!("[ws] listening on ws://127.0.0.1:{port}/ws");
+    log::info!("[ws] listening on ws://{host}:{port}/ws");
 }
 
 /// Stop the WebSocket server (aborts the task).

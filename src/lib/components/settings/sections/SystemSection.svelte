@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { settings } from '$lib/stores/settings';
-  import { setSetting, resetSettings, clearSessionHistory, traySupported } from '$lib/ipc';
+  import { setSetting, resetSettings, clearSessionHistory, traySupported, getLanIp } from '$lib/ipc';
   import SettingsToggle from '$lib/components/settings/SettingsToggle.svelte';
   import * as m from '$paraglide/messages.js';
   import { setLocale } from '$lib/locale.svelte.js';
@@ -24,12 +24,18 @@
   // is hidden entirely when the library is absent so users can't enable a
   // feature that would crash the app.  Non-Linux platforms always support tray.
   let trayAvailable = $state(!isLinux);
+  let lanIp = $state<string | null>(null);
+  
   onMount(async () => {
     if (isLinux) trayAvailable = await traySupported();
+    lanIp = await getLanIp();
   });
 
+  let localHost = $state($settings.websocket_host);
   let localPort = $state(String($settings.websocket_port));
+  
   $effect(() => {
+    localHost = $settings.websocket_host;
     localPort = String($settings.websocket_port);
   });
 
@@ -84,6 +90,42 @@
       localPort = String($settings.websocket_port);
     }
   }
+
+  function isValidHost(host: string): boolean {
+    // Allow 127.0.0.1, 0.0.0.0, or valid IP addresses
+    if (host === '127.0.0.1' || host === '0.0.0.0') {
+      return true;
+    }
+    // Check if it's a valid IPv4 address
+    const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+    if (ipv4Regex.test(host)) {
+      const parts = host.split('.').map(Number);
+      return parts.every(part => part >= 0 && part <= 255);
+    }
+    // Check if it's a valid IPv6 address (basic check)
+    const ipv6Regex = /^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/;
+    return ipv6Regex.test(host);
+  }
+
+  async function handleHostBlur() {
+    const host = localHost.trim();
+    if (isValidHost(host)) {
+      const updated = await setSetting('websocket_host', host);
+      settings.set(updated);
+    } else {
+      localHost = $settings.websocket_host;
+    }
+  }
+
+  // Compute the display endpoint - show LAN IP when host is 0.0.0.0
+  const displayEndpoint = $derived(() => {
+    const host = $settings.websocket_host;
+    const port = $settings.websocket_port;
+    if (host === '0.0.0.0') {
+      return lanIp ? `ws://${lanIp}:${port}/ws` : `ws://<your-lan-ip>:${port}/ws`;
+    }
+    return `ws://${host}:${port}/ws`;
+  });
 </script>
 
 <div class="section">
@@ -109,11 +151,27 @@
         onblur={handlePortBlur}
       />
     </div>
+    <div class="row">
+      <span class="label">Host</span>
+      <input
+        class="host-input"
+        type="text"
+        placeholder="127.0.0.1"
+        bind:value={localHost}
+        onblur={handleHostBlur}
+      />
+    </div>
     <p class="note">
-      Listens on <code>ws://127.0.0.1:{$settings.websocket_port}/ws</code>. Send
+      Listens on <code>{displayEndpoint()}</code>. Send
       <code>{'{ "type": "getState" }'}</code> to query the current timer state. Round changes are broadcast
       automatically.
     </p>
+    {#if $settings.websocket_host === '0.0.0.0'}
+      <p class="warning">
+        ⚠️ <strong>Warning:</strong> Allowing LAN access lets other devices on your network read timer state. 
+        Do not expose this port to the internet.
+      </p>
+    {/if}
   {/if}
 
   <div class="group-heading">{m.system_group_language()}</div>
@@ -321,6 +379,24 @@
     border-color: var(--color-accent);
   }
 
+  .host-input {
+    background: var(--color-hover);
+    border: 1px solid color-mix(in oklch, var(--color-foreground) 18%, transparent);
+    border-radius: 4px;
+    color: var(--color-foreground);
+    font-size: 0.85rem;
+    font-family: monospace;
+    padding: 4px 10px;
+    width: 150px;
+    text-align: right;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .host-input:focus {
+    border-color: var(--color-accent);
+  }
+
   .note {
     font-size: 0.75rem;
     color: var(--color-foreground-darker, var(--color-foreground));
@@ -335,6 +411,21 @@
     background: color-mix(in oklch, var(--color-foreground) 12%, transparent);
     padding: 1px 5px;
     border-radius: 3px;
+  }
+
+  .warning {
+    font-size: 0.8rem;
+    color: var(--color-accent);
+    background: color-mix(in oklch, var(--color-accent) 10%, transparent);
+    border: 1px solid color-mix(in oklch, var(--color-accent) 30%, transparent);
+    border-radius: 4px;
+    padding: 12px 20px;
+    margin: 0 20px 16px;
+    line-height: 1.5;
+  }
+
+  .warning strong {
+    font-weight: 600;
   }
 
   .lang-row {
